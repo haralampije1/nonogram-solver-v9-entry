@@ -1,5 +1,16 @@
-// Nonogram solver core - copied from kit's nonogram.mjs with additions for v9
-// Pure: reads nothing but its arguments, counts work in line solves, never the clock.
+// make.fun's nonogram solver for nonogram-solver-01: the generator's line-solving filter, the house's line solver and
+// the reference's solver. Pure: it reads nothing but its arguments, and it counts work in line solves, never the clock.
+//
+// A grid is an Int8Array of width x height cells, row-major: 0 unknown, 1 filled, 2 empty. Clues are one array of
+// block lengths a row (top to bottom) and a column (left to right); an empty line's clue is [].
+//
+//   cluesOf(cells, width, height)                      the clues of a solved grid
+//   lineSolve(puzzle, grid, budget)                    every cell the line solver alone settles: 'solved',
+//                                                      'stuck' or 'contradiction'
+//   probe(puzzle, grid, budget)                        line solving, then probing: each unknown cell tried both ways,
+//                                                      a value that contradicts ruled out, until nothing moves
+//   search(puzzle, {limit, budget, probing})          the solutions (at most `limit`) by depth-first search over
+//                                                      line solving (and probing at every node, with `probing`)
 
 export const UNKNOWN = 0;
 export const FILLED = 1;
@@ -37,6 +48,7 @@ export function cluesOf(cells, width, height) {
 export function solveLine(line, clue, out) {
   const L = line.length;
   const k = clue.length;
+  // emptyOk[i]: line[i] may be empty; filledBefore[i]: some cell in [0, i) is FILLED; emptyIn(a, b): an EMPTY in [a, b).
   const emptyBefore = new Int32Array(L + 1);
   const filledBefore = new Int32Array(L + 1);
   for (let i = 0; i < L; i++) {
@@ -45,6 +57,7 @@ export function solveLine(line, clue, out) {
   }
   const noEmpty = (a, b) => emptyBefore[b] - emptyBefore[a] === 0;
   const noFilled = (a, b) => filledBefore[b] - filledBefore[a] === 0;
+  // fwd[j * (L + 1) + i]: blocks 0..j-1 fit in [0, i). bwd[j * (L + 2) + i]: blocks j..k-1 fit in [i, L).
   const W1 = L + 1;
   const fwd = new Uint8Array((k + 1) * W1);
   for (let i = 0; i <= L; i++) fwd[i] = noFilled(0, i) ? 1 : 0;
@@ -171,6 +184,7 @@ export function lineSolve(puzzle, grid, budget = Infinity, dirtyRows = null, dir
       }
     }
   }
+  // A grid with no unknown cell left is solved only if every line still fits; a full line was skipped above.
   for (let i = 0; i < grid.length; i++) if (grid[i] === UNKNOWN) return { status: 'stuck', work };
   return { status: verify(puzzle, grid) ? 'solved' : 'contradiction', work };
 }
@@ -315,34 +329,4 @@ export function search(puzzle, { limit = 1, budget = Infinity, probing = false, 
   };
   visit(start ? start.slice() : new Int8Array(puzzle.width * puzzle.height));
   return { solutions, work, complete: !out };
-}
-
-/** Read puzzle from text format. */
-export function readPuzzle(text) {
-  const lines = text.trim().split('\n');
-  const [width, height] = lines[0].split(' ').map(Number);
-  const rows = [];
-  const cols = [];
-  let idx = 1;
-  for (let y = 0; y < height; y++) {
-    rows.push(lines[idx++].split(' ').map(Number).filter(n => n > 0));
-  }
-  for (let x = 0; x < width; x++) {
-    cols.push(lines[idx++].split(' ').map(Number).filter(n => n > 0));
-  }
-  return { width, height, rows, cols };
-}
-
-/** Convert grid to text format. */
-export function gridText(puzzle, grid) {
-  const { width, height } = puzzle;
-  const rows = [];
-  for (let y = 0; y < height; y++) {
-    let line = '';
-    for (let x = 0; x < width; x++) {
-      line += grid[y * width + x] === FILLED ? '#' : '.';
-    }
-    rows.push(line);
-  }
-  return rows.join('\n') + '\n';
 }
